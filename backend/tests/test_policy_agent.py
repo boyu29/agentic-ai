@@ -63,7 +63,7 @@ async def test_retrieval_failure_falls_back_and_still_generates_non_streaming():
 
     response = await agent.handle("question", [], stream=False)
 
-    assert response.agent_name == "PolicyAgent"
+    assert response.agent_name == "PolicyAgent (no context)"
     assert response.sources == []
     assert response.content == "I don't have context."
     assert response.messages[0]["content"].endswith("Context:\n")

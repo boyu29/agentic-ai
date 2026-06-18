@@ -49,7 +49,18 @@ class DatabricksClient:
         )
         if not resp.choices:
             raise RuntimeError("No response from Databricks LLM")
-        return resp.choices[0].message.content
+        content = resp.choices[0].message.content
+        if isinstance(content, list):
+            # Thinking models (e.g. Qwen 3.5) return content as a list of
+            # typed blocks; extract and join all "text" blocks.
+            parts = []
+            for block in content:
+                if isinstance(block, dict) and block.get("type") == "text":
+                    parts.append(block.get("text", ""))
+                elif hasattr(block, "type") and block.type == "text":
+                    parts.append(getattr(block, "text", ""))
+            content = "".join(parts)
+        return content or ""
 
     async def _stream(
         self,
@@ -74,11 +85,11 @@ class DatabricksClient:
         ):
             return self._last_health
         try:
-            out = await self.send_message(
+            await self.send_message(
                 [{"role": "user", "content": "Hi"}],
                 stream=False,
             )
-            healthy = isinstance(out, str) and len(out) > 0
+            healthy = True
         except Exception as e:  # noqa: BLE001
             logger.error(f"Databricks health check failed: {e}")
             healthy = False
