@@ -1,7 +1,49 @@
 import axios, { AxiosResponse } from 'axios';
-import { ChatRequest, ChatResponse, HealthCheckResponse, ErrorResponse, ApiError } from '../types';
+import {
+  ApiError,
+  ChatRequest,
+  ChatResponse,
+  HealthCheckResponse,
+} from '../types';
+import { ParsedSSEChunk, SSEParser } from './sse';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+
+interface OpenAIChatCompletionResponse {
+  choices?: Array<{
+    message?: {
+      content?: unknown;
+    };
+  }>;
+  agent_name?: unknown;
+}
+
+function normalizeApiError(
+  error: unknown,
+  fallbackMessage: string,
+  fallbackStatus?: number
+): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  if (error instanceof Error) {
+    return new ApiError(error.message || fallbackMessage, fallbackStatus);
+  }
+  return new ApiError(fallbackMessage, fallbackStatus);
+}
+
+function buildOpenAIMessages(request: ChatRequest) {
+  return [
+    ...(request.conversation_history || []).map((message) => ({
+      role: message.role,
+      content: message.content,
+    })),
+    {
+      role: 'user' as const,
+      content: request.message,
+    },
+  ];
+}
 
 // Create axios instance with default configuration
 const apiClient = axios.create({
@@ -16,11 +58,11 @@ const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response: AxiosResponse) => response,
   (error) => {
-    const apiError: ApiError = {
-      message: error.message || 'An unexpected error occurred',
-      status: error.response?.status,
-      details: error.response?.data?.detail || error.response?.data?.error,
-    };
+    const apiError = new ApiError(
+      error.message || 'An unexpected error occurred',
+      error.response?.status,
+      error.response?.data?.detail || error.response?.data?.error
+    );
     
     console.error('API Error:', apiError);
     return Promise.reject(apiError);
@@ -33,10 +75,32 @@ export class ApiService {
    */
   static async sendMessage(request: ChatRequest): Promise<ChatResponse> {
     try {
-      const response = await apiClient.post<ChatResponse>('/api/chat', request);
-      return response.data;
+      const response = await apiClient.post<OpenAIChatCompletionResponse>(
+        '/v1/chat/completions',
+        {
+          model: 'default',
+          messages: buildOpenAIMessages(request),
+          stream: false,
+        }
+      );
+      const content = response.data.choices?.[0]?.message?.content;
+
+      if (typeof content !== 'string') {
+        throw new ApiError(
+          'Chat completion response did not include content',
+          502
+        );
+      }
+
+      return {
+        content,
+        agentName:
+          typeof response.data.agent_name === 'string'
+            ? response.data.agent_name
+            : undefined,
+      };
     } catch (error) {
-      throw error as ApiError;
+      throw normalizeApiError(error, 'Failed to send message');
     }
   }
 
@@ -45,19 +109,27 @@ export class ApiService {
    */
   static async sendStreamingMessage(
     request: ChatRequest,
-    onChunk: (chunk: string) => void
+    onChunk: (chunk: string) => void,
+    onAgent?: (agentName: string) => void
   ): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/chat/stream`, {
+      const response = await fetch(`${API_BASE_URL}/v1/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(request),
+        body: JSON.stringify({
+          model: 'default',
+          messages: buildOpenAIMessages(request),
+          stream: true,
+        }),
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        throw new ApiError(
+          `HTTP error! status: ${response.status}`,
+          response.status
+        );
       }
 
       const reader = response.body?.getReader();
@@ -66,39 +138,50 @@ export class ApiService {
       }
 
       const decoder = new TextDecoder();
+      const parser = new SSEParser();
 
       while (true) {
         const { done, value } = await reader.read();
-        
-        if (done) break;
+        const parsedChunks = done
+          ? parser.finish(decoder.decode())
+          : parser.push(decoder.decode(value, { stream: true }));
 
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6); // Remove 'data: ' prefix
-            
-            if (data === '[DONE]') {
-              return;
-            }
-            
-            if (data.startsWith('ERROR:')) {
-              throw new Error(data.slice(7)); // Remove 'ERROR: ' prefix
-            }
-            
-            if (data.trim()) {
-              onChunk(data);
-            }
+        for (const parsed of parsedChunks) {
+          if (this.handleStreamingChunk(parsed, onChunk, onAgent)) {
+            return;
           }
+        }
+
+        if (done) {
+          throw new ApiError(
+            'Streaming response ended before [DONE]',
+            502
+          );
         }
       }
     } catch (error) {
-      throw {
-        message: error instanceof Error ? error.message : 'Streaming failed',
-        status: 500,
-      } as ApiError;
+      throw normalizeApiError(error, 'Streaming failed', 500);
     }
+  }
+
+  private static handleStreamingChunk(
+    parsed: ParsedSSEChunk,
+    onChunk: (chunk: string) => void,
+    onAgent?: (agentName: string) => void
+  ): boolean {
+    if (parsed.error !== undefined) {
+      throw new ApiError(parsed.error, 502);
+    }
+    if (parsed.done) {
+      return true;
+    }
+    if (parsed.agentName !== undefined) {
+      onAgent?.(parsed.agentName);
+    }
+    if (parsed.content) {
+      onChunk(parsed.content);
+    }
+    return false;
   }
 
   /**
@@ -109,7 +192,7 @@ export class ApiService {
       const response = await apiClient.get<HealthCheckResponse>('/health');
       return response.data;
     } catch (error) {
-      throw error as ApiError;
+      throw normalizeApiError(error, 'Health check failed');
     }
   }
 
@@ -121,7 +204,7 @@ export class ApiService {
       const response = await apiClient.get('/');
       return response.data;
     } catch (error) {
-      throw error as ApiError;
+      throw normalizeApiError(error, 'Failed to load API information');
     }
   }
 
@@ -139,4 +222,4 @@ export class ApiService {
   }
 }
 
-export default ApiService; 
+export default ApiService;

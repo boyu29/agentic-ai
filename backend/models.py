@@ -1,37 +1,38 @@
-from pydantic import BaseModel, Field
-from typing import List, Optional
+from dataclasses import dataclass
 from datetime import datetime
+from typing import List, Optional
 
-class ChatMessage(BaseModel):
-    """Model for individual chat messages."""
-    role: str = Field(..., description="The role of the message sender (user, assistant, system)")
-    content: str = Field(..., description="The content of the message")
-    timestamp: Optional[datetime] = Field(default_factory=datetime.now, description="When the message was created")
+from pydantic import BaseModel, Field
 
-class ChatRequest(BaseModel):
-    """Model for incoming chat requests."""
-    message: str = Field(..., min_length=1, max_length=4000, description="The user's message")
-    conversation_history: Optional[List[ChatMessage]] = Field(
-        default=[], 
-        description="Previous messages in the conversation for context"
-    )
-    stream: Optional[bool] = Field(default=False, description="Whether to stream the response")
 
-class ChatResponse(BaseModel):
-    """Model for chat responses."""
-    reply: str = Field(..., description="The AI's response")
-    timestamp: datetime = Field(default_factory=datetime.now, description="When the response was generated")
-    model_used: str = Field(..., description="The AI model that generated the response")
+@dataclass
+class AgentResponse:
+    """Internal result returned by every agent's handle()."""
 
-class ErrorResponse(BaseModel):
-    """Model for error responses."""
-    error: str = Field(..., description="Error message")
-    detail: Optional[str] = Field(None, description="Additional error details")
-    timestamp: datetime = Field(default_factory=datetime.now, description="When the error occurred")
+    agent_name: str
+    messages: List[dict]
+    content: str = ""
+    sources: Optional[List[str]] = None
+
+
+class OpenAIMessage(BaseModel):
+    role: str = Field(..., description="user | assistant | system")
+    content: str = Field(..., description="message text")
+
+
+class ChatCompletionRequest(BaseModel):
+    """OpenAI-compatible chat completion request."""
+
+    model: str = Field(default="default", description="accepted but ignored for routing")
+    messages: List[OpenAIMessage] = Field(..., min_length=1)
+    stream: bool = Field(default=False)
+    temperature: float = Field(default=0.7)
+
 
 class HealthCheckResponse(BaseModel):
-    """Model for health check responses."""
-    status: str = Field(..., description="Health status (healthy/unhealthy)")
-    azure_connection: bool = Field(..., description="Whether Azure AI connection is working")
-    timestamp: datetime = Field(default_factory=datetime.now, description="When the health check was performed")
-    version: str = Field(default="1.0.0", description="API version") 
+    status: str = Field(..., description="healthy/degraded/unhealthy")
+    databricks_connection: bool = Field(
+        ..., description="Whether Databricks connectivity works"
+    )
+    timestamp: datetime = Field(default_factory=datetime.now)
+    version: str = Field(default="2.0.0")

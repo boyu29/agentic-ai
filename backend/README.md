@@ -1,190 +1,170 @@
-# Local AI Chat Agent - Backend
+# Multi-Agent Chat Backend
 
-FastAPI backend server for the Local AI Chat Agent, integrated with Azure AI Foundry.
+FastAPI service exposing an OpenAI-compatible chat completions API backed by
+Databricks model serving, embeddings, and Vector Search.
 
 ## Features
 
-- 🚀 FastAPI with async support
-- 🔗 Azure AI Foundry integration
-- 🌊 Streaming responses support
-- 📊 Health check endpoints
-- 🔒 Secure credential management
-- 🌐 CORS enabled for local development
+- `HubAgent` routing between general chat and policy Q&A
+- Databricks Foundation Model API generation
+- Policy retrieval from a Direct Vector Access Index
+- OpenAI-compatible JSON and Server-Sent Events responses
+- Agent names and optional policy sources in completion responses
+- Startup document indexing with failure isolation
+- Databricks connectivity health checks
 
-## Quick Start
+## Quick start
 
-### 1. Install Dependencies
+Create and activate a virtual environment, then install dependencies:
 
 ```bash
-# Create virtual environment
 python -m venv venv
-
-# Activate virtual environment
-# On Windows:
-venv\Scripts\activate
-# On macOS/Linux:
 source venv/bin/activate
-
-# Install dependencies
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment
+On Windows, activate with `venv\Scripts\activate`.
 
-You can either:
+Configure the backend interactively:
 
-**Option A: Use the setup script (recommended)**
 ```bash
 python setup_env.py
 ```
 
-**Option B: Create .env file manually**
+Or copy `.env.example` to `.env` and set:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABRICKS_HOST` | Workspace URL, without a trailing slash |
+| `DATABRICKS_TOKEN` | Personal access token |
+| `DATABRICKS_LLM_ENDPOINT` | Chat model serving endpoint |
+| `DATABRICKS_EMBEDDING_ENDPOINT` | Embedding model serving endpoint |
+| `DATABRICKS_VECTOR_SEARCH_ENDPOINT` | Vector Search endpoint name |
+| `DATABRICKS_VECTOR_INDEX` | Full `catalog.schema.index` name |
+
+The vector index must already exist as a Direct Vector Access Index, and its
+embedding dimension must match the configured embedding endpoint.
+
+Start the API:
+
 ```bash
-# Copy the example and edit
-cp .env.example .env
-# Edit .env with your Azure credentials
-```
-
-Required environment variables:
-- `AZURE_ENDPOINT`: Your Azure AI Foundry endpoint URL
-- `AZURE_API_KEY`: Your Azure API key
-- `AZURE_MODEL_NAME`: Model name (default: gpt-4)
-
-### 3. Start the Server
-
-```bash
-# Development mode (with auto-reload)
 uvicorn main:app --reload
-
-# Production mode
-uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-### 4. Test the API
+Interactive API documentation is available at
+`http://localhost:8000/docs`.
 
-- API Documentation: http://localhost:8000/docs
-- Health Check: http://localhost:8000/health
-- Basic Info: http://localhost:8000/
+## API
 
-## API Endpoints
+### `POST /v1/chat/completions`
 
-### Core Endpoints
+The endpoint accepts the OpenAI chat completions request shape. The final
+message with role `user` is the active prompt. The request `model` is accepted
+for compatibility but does not control routing; response `model` reports the
+configured `DATABRICKS_LLM_ENDPOINT`.
 
-- `GET /` - Basic API information
-- `GET /health` - Health check and Azure connection status
-- `POST /api/chat` - Send chat message (with optional streaming)
-- `POST /api/chat/stream` - Send chat message with streaming response
+Non-streaming request:
 
-### Example Chat Request
+```bash
+curl http://localhost:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "default",
+    "messages": [
+      {"role": "user", "content": "What is the vacation policy?"}
+    ],
+    "stream": false
+  }'
+```
+
+Example response:
 
 ```json
 {
-  "message": "Hello, how are you?",
-  "conversation_history": [
+  "id": "chatcmpl-...",
+  "object": "chat.completion",
+  "created": 1781740800,
+  "model": "databricks-meta-llama-3-1-70b-instruct",
+  "choices": [
     {
-      "role": "user",
-      "content": "Previous message",
-      "timestamp": "2024-01-01T12:00:00Z"
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "..."
+      },
+      "finish_reason": "stop"
     }
   ],
-  "stream": false
+  "agent_name": "PolicyAgent",
+  "sources": ["employee-handbook.pdf"]
 }
 ```
 
-### Example Chat Response
+`sources` is omitted when the selected agent has no source metadata.
+
+For streaming, send `"stream": true`. The response content type is
+`text/event-stream`; the first SSE chunk includes `agent_name` and optional
+`sources`, token chunks follow, a final chunk reports `finish_reason: "stop"`
+with an empty delta, and the stream ends with `data: [DONE]`.
+
+### `GET /health`
+
+Returns service status and Databricks connectivity:
 
 ```json
 {
-  "reply": "Hello! I'm doing well, thank you for asking. How can I help you today?",
-  "timestamp": "2024-01-01T12:00:01Z",
-  "model_used": "gpt-4"
+  "status": "healthy",
+  "databricks_connection": true,
+  "timestamp": "2026-06-18T12:00:00",
+  "version": "2.0.0"
 }
 ```
 
-## Configuration
+### `GET /`
 
-### Environment Variables
+Returns basic service information and endpoint links.
 
-| Variable | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `AZURE_ENDPOINT` | Azure AI Foundry endpoint URL | - | ✅ |
-| `AZURE_API_KEY` | Azure API key | - | ✅ |
-| `AZURE_MODEL_NAME` | Model name | `gpt-4` | ❌ |
-| `AZURE_API_VERSION` | Azure API version | `2024-02-15-preview` | ❌ |
-| `PORT` | Server port | `8000` | ❌ |
-| `HOST` | Server host | `0.0.0.0` | ❌ |
-| `DEBUG` | Debug mode | `True` | ❌ |
+## Document indexing
 
-### Testing Configuration
+Place `.pdf` or `.txt` policy files in `documents/`. At startup the backend:
+
+1. hashes each supported file;
+2. skips files unchanged since the last successful index;
+3. chunks changed files and requests embeddings;
+4. upserts deterministic chunk IDs to the configured vector index; and
+5. records successful results in `documents/.index_manifest.json`.
+
+An individual indexing or health-check failure is logged without crashing
+application startup.
+
+## Tests
+
+Run the backend suite from this directory:
 
 ```bash
-# Test your configuration
-python setup_env.py test
-
-# Check health programmatically
-curl http://localhost:8000/health
+venv/bin/pytest -q
 ```
 
-## Development
+## Project structure
 
-### Project Structure
-
-```
+```text
 backend/
-├── main.py              # FastAPI application
-├── config.py            # Configuration management
-├── models.py            # Pydantic models
-├── azure_client.py      # Azure AI client
-├── setup_env.py         # Environment setup script
-├── requirements.txt     # Python dependencies
-└── README.md           # This file
+├── agents/                  # Hub, chat, and policy agents
+├── documents/               # Local policy documents
+├── rag/document_loader.py   # Startup indexing
+├── databricks_client.py     # Generation, embedding, and vector operations
+├── config.py                # Environment-backed settings
+├── main.py                  # FastAPI application
+├── models.py                # Request and internal response models
+├── setup_env.py             # Interactive environment setup
+└── tests/
 ```
-
-### Adding New Features
-
-1. Add new models to `models.py`
-2. Implement business logic in appropriate modules
-3. Add new endpoints to `main.py`
-4. Update tests if needed
-
-### Error Handling
-
-The API includes comprehensive error handling:
-- Azure connection errors
-- Invalid request validation
-- Rate limiting (handled by Azure)
-- Network timeouts
 
 ## Troubleshooting
 
-### Common Issues
-
-**Azure Connection Failed**
-- Check your endpoint URL format
-- Verify API key is correct
-- Ensure your Azure subscription is active
-
-**Server Won't Start**
-- Check if port 8000 is available
-- Verify all dependencies are installed
-- Check environment variables are set
-
-**Streaming Not Working**
-- Ensure client supports Server-Sent Events (SSE)
-- Check firewall settings
-- Verify Azure model supports streaming
-
-### Logs
-
-The server logs include:
-- Request/response information
-- Azure API calls
-- Error details
-- Health check results
-
-### Getting Help
-
-1. Check the logs for error details
-2. Verify your Azure AI Foundry setup
-3. Test with the API documentation interface
-4. Check network connectivity to Azure 
+- A degraded `/health` response usually indicates invalid workspace
+  credentials, an unavailable LLM endpoint, or network connectivity problems.
+- Retrieval failures fall back to policy generation without retrieved context
+  and are logged by `PolicyAgent`.
+- Verify that the Vector Search endpoint hosts the configured index and that
+  the index embedding dimension matches the embedding model output.

@@ -6,10 +6,11 @@ import useChat from './hooks/useChat';
 
 // Header component
 const Header: React.FC<{ 
-  isConnected: boolean; 
-  onClearChat: () => void; 
-  onCheckHealth: () => void; 
-}> = ({ isConnected, onClearChat, onCheckHealth }) => {
+  isConnected: boolean;
+  isLoading: boolean;
+  onClearChat: () => void;
+  onCheckHealth: () => void;
+}> = ({ isConnected, isLoading, onClearChat, onCheckHealth }) => {
   return (
     <div className="bg-white border-b border-gray-200 px-6 py-4">
       <div className="flex items-center justify-between">
@@ -20,8 +21,8 @@ const Header: React.FC<{
             </svg>
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-gray-900">AI Chat Agent</h1>
-            <p className="text-sm text-gray-500">Powered by Azure AI Foundry</p>
+            <h1 className="text-lg font-semibold text-gray-900">Multi-Agent Chat</h1>
+            <p className="text-sm text-gray-500">Powered by Databricks</p>
           </div>
         </div>
         
@@ -51,8 +52,17 @@ const Header: React.FC<{
           
           <button
             onClick={onClearChat}
-            className="px-3 py-1 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-md transition-colors"
-            title="Clear Chat"
+            disabled={isLoading}
+            className={`px-3 py-1 text-sm rounded-md transition-colors ${
+              isLoading
+                ? 'text-gray-300 cursor-not-allowed'
+                : 'text-gray-600 hover:text-gray-800 hover:bg-gray-100'
+            }`}
+            title={
+              isLoading
+                ? 'Clear Chat unavailable while a response is loading'
+                : 'Clear Chat'
+            }
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -81,6 +91,10 @@ const ChatApp: React.FC = () => {
   };
 
   const handleClearChat = () => {
+    if (isLoading) {
+      return;
+    }
+
     if (window.confirm('Are you sure you want to clear the conversation?')) {
       clearConversation();
     }
@@ -94,6 +108,7 @@ const ChatApp: React.FC = () => {
     <div className="h-screen flex flex-col bg-gray-50">
       <Header 
         isConnected={isConnected}
+        isLoading={isLoading}
         onClearChat={handleClearChat}
         onCheckHealth={handleCheckHealth}
       />
@@ -113,20 +128,17 @@ const ChatApp: React.FC = () => {
         }
       />
       
-      {/* Streaming Toggle (hidden for now, can be enabled later) */}
-      {false && (
-        <div className="px-6 py-2 bg-white border-t border-gray-200">
-          <label className="flex items-center space-x-2 text-sm text-gray-600">
-            <input
-              type="checkbox"
-              checked={streamingEnabled}
-              onChange={(e) => setStreamingEnabled(e.target.checked)}
-              className="rounded"
-            />
-            <span>Enable streaming responses</span>
-          </label>
-        </div>
-      )}
+      <div className="px-6 py-2 bg-white border-t border-gray-200">
+        <label className="flex items-center space-x-2 text-sm text-gray-600">
+          <input
+            type="checkbox"
+            checked={streamingEnabled}
+            onChange={(e) => setStreamingEnabled(e.target.checked)}
+            className="rounded"
+          />
+          <span>Enable streaming responses</span>
+        </label>
+      </div>
     </div>
   );
 };
@@ -140,4 +152,4 @@ const App: React.FC = () => {
   );
 };
 
-export default App; 
+export default App;

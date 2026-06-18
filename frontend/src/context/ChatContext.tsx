@@ -1,10 +1,25 @@
-import React, { createContext, useContext, useReducer, ReactNode } from 'react';
-import { ChatMessage, ChatState, ApiError } from '../types';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useReducer,
+  ReactNode,
+} from 'react';
+import { ChatMessage, ChatState } from '../types';
 
 // Action types
 type ChatAction =
   | { type: 'ADD_MESSAGE'; payload: ChatMessage }
-  | { type: 'UPDATE_MESSAGE'; payload: { id: string; content: string } }
+  | {
+      type: 'UPDATE_MESSAGE';
+      payload: {
+        id: string;
+        content: string;
+        agentName?: string;
+        isLoading?: boolean;
+      };
+    }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SET_CONNECTED'; payload: boolean }
@@ -33,7 +48,12 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
         ...state,
         messages: state.messages.map(msg =>
           msg.id === action.payload.id
-            ? { ...msg, content: action.payload.content, isLoading: false }
+            ? {
+                ...msg,
+                content: action.payload.content,
+                isLoading: action.payload.isLoading ?? false,
+                agentName: action.payload.agentName ?? msg.agentName,
+              }
             : msg
         ),
       };
@@ -48,7 +68,6 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         error: action.payload,
-        isLoading: false,
       };
     
     case 'SET_CONNECTED':
@@ -80,7 +99,12 @@ interface ChatContextType {
   state: ChatState;
   dispatch: React.Dispatch<ChatAction>;
   addMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => ChatMessage;
-  updateMessage: (id: string, content: string) => void;
+  updateMessage: (
+    id: string,
+    content: string,
+    agentName?: string,
+    isLoading?: boolean
+  ) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setConnected: (connected: boolean) => void;
@@ -100,51 +124,90 @@ export function ChatProvider({ children }: ChatProviderProps) {
   const [state, dispatch] = useReducer(chatReducer, initialState);
 
   // Helper functions
-  const addMessage = (message: Omit<ChatMessage, 'id' | 'timestamp'>): ChatMessage => {
-    const newMessage: ChatMessage = {
-      ...message,
-      id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-      timestamp: new Date(),
-    };
-    dispatch({ type: 'ADD_MESSAGE', payload: newMessage });
-    return newMessage;
-  };
+  const addMessage = useCallback(
+    (message: Omit<ChatMessage, 'id' | 'timestamp'>): ChatMessage => {
+      const newMessage: ChatMessage = {
+        ...message,
+        id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+        timestamp: new Date(),
+      };
+      dispatch({ type: 'ADD_MESSAGE', payload: newMessage });
+      return newMessage;
+    },
+    [dispatch]
+  );
 
-  const updateMessage = (id: string, content: string) => {
-    dispatch({ type: 'UPDATE_MESSAGE', payload: { id, content } });
-  };
+  const updateMessage = useCallback(
+    (
+      id: string,
+      content: string,
+      agentName?: string,
+      isLoading?: boolean
+    ) => {
+      dispatch({
+        type: 'UPDATE_MESSAGE',
+        payload: { id, content, agentName, isLoading },
+      });
+    },
+    [dispatch]
+  );
 
-  const setLoading = (loading: boolean) => {
-    dispatch({ type: 'SET_LOADING', payload: loading });
-  };
+  const setLoading = useCallback(
+    (loading: boolean) => {
+      dispatch({ type: 'SET_LOADING', payload: loading });
+    },
+    [dispatch]
+  );
 
-  const setError = (error: string | null) => {
-    dispatch({ type: 'SET_ERROR', payload: error });
-  };
+  const setError = useCallback(
+    (error: string | null) => {
+      dispatch({ type: 'SET_ERROR', payload: error });
+    },
+    [dispatch]
+  );
 
-  const setConnected = (connected: boolean) => {
-    dispatch({ type: 'SET_CONNECTED', payload: connected });
-  };
+  const setConnected = useCallback(
+    (connected: boolean) => {
+      dispatch({ type: 'SET_CONNECTED', payload: connected });
+    },
+    [dispatch]
+  );
 
-  const clearMessages = () => {
+  const clearMessages = useCallback(() => {
     dispatch({ type: 'CLEAR_MESSAGES' });
-  };
+  }, [dispatch]);
 
-  const removeMessage = (id: string) => {
-    dispatch({ type: 'REMOVE_MESSAGE', payload: id });
-  };
+  const removeMessage = useCallback(
+    (id: string) => {
+      dispatch({ type: 'REMOVE_MESSAGE', payload: id });
+    },
+    [dispatch]
+  );
 
-  const value: ChatContextType = {
-    state,
-    dispatch,
-    addMessage,
-    updateMessage,
-    setLoading,
-    setError,
-    setConnected,
-    clearMessages,
-    removeMessage,
-  };
+  const value = useMemo<ChatContextType>(
+    () => ({
+      state,
+      dispatch,
+      addMessage,
+      updateMessage,
+      setLoading,
+      setError,
+      setConnected,
+      clearMessages,
+      removeMessage,
+    }),
+    [
+      state,
+      dispatch,
+      addMessage,
+      updateMessage,
+      setLoading,
+      setError,
+      setConnected,
+      clearMessages,
+      removeMessage,
+    ]
+  );
 
   return (
     <ChatContext.Provider value={value}>
@@ -162,4 +225,4 @@ export function useChat() {
   return context;
 }
 
-export default ChatContext; 
+export default ChatContext;

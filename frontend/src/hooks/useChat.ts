@@ -3,6 +3,8 @@ import { useChat as useChatContext } from '../context/ChatContext';
 import ApiService from '../services/api';
 import { ChatMessage, ApiError } from '../types';
 
+const HEALTH_CHECK_COOLDOWN = 60000;
+
 export const useChat = () => {
   const {
     state,
@@ -17,7 +19,7 @@ export const useChat = () => {
   // Add ref to prevent multiple concurrent health checks
   const healthCheckInProgress = useRef(false);
   const lastHealthCheck = useRef(0);
-  const HEALTH_CHECK_COOLDOWN = 60000; // 60 seconds cooldown (was 30000)
+  const sendInProgress = useRef(false);
 
   // Check connection status on mount (with deduplication)
   useEffect(() => {
@@ -38,17 +40,29 @@ export const useChat = () => {
 
       try {
         console.log('🔍 Checking connection status...');
-        const isConnected = await ApiService.testConnection();
-        setConnected(isConnected);
-        
-        if (isConnected) {
+        const isRootReachable = await ApiService.testConnection();
+
+        if (isRootReachable) {
           const health = await ApiService.checkHealth();
-          if (health.status === 'unhealthy') {
+          const isConnected =
+            health.status === 'healthy' && health.databricks_connection;
+          setConnected(isConnected);
+
+          if (!health.databricks_connection) {
+            setError(
+              'Databricks connection is unavailable. Please check the server configuration.'
+            );
+          } else if (health.status === 'degraded') {
+            setError(
+              'Backend service health is degraded. Please check the server configuration.'
+            );
+          } else if (health.status === 'unhealthy') {
             setError('Backend service is not healthy. Please check the server configuration.');
           } else {
             setError(null); // Clear any previous errors
           }
         } else {
+          setConnected(false);
           setError('Cannot connect to the backend. Please make sure the server is running.');
         }
       } catch (error) {
@@ -62,14 +76,17 @@ export const useChat = () => {
 
     // Only run on mount, not on every state change
     checkConnection();
-  }, []); // Empty dependency array to run only once on mount
+  }, [setConnected, setError]);
 
   // Send a message to the AI
   const sendMessage = useCallback(async (messageContent: string, useStreaming: boolean = true) => {
-    if (!messageContent.trim()) return;
+    if (!messageContent.trim() || sendInProgress.current) return;
 
+    sendInProgress.current = true;
+    let aiMessage: ChatMessage | null = null;
     try {
       setError(null);
+      setLoading(true);
       
       // Add user message
       addMessage({
@@ -78,15 +95,12 @@ export const useChat = () => {
       });
 
       // Create AI message placeholder for streaming
-      let aiMessage: ChatMessage | null = null;
       if (useStreaming) {
         aiMessage = addMessage({
           role: 'assistant',
           content: '',
           isLoading: true,
         });
-      } else {
-        setLoading(true);
       }
 
       // Prepare conversation history (last 10 messages to avoid token limits)
@@ -102,6 +116,7 @@ export const useChat = () => {
       if (useStreaming && aiMessage) {
         // Handle streaming response
         let fullResponse = '';
+        let capturedAgent: string | undefined;
         
         await ApiService.sendStreamingMessage(
           {
@@ -112,10 +127,18 @@ export const useChat = () => {
           (chunk: string) => {
             fullResponse += chunk;
             if (aiMessage) {
-              updateMessage(aiMessage.id, fullResponse);
+              updateMessage(aiMessage.id, fullResponse, capturedAgent);
+            }
+          },
+          (agentName: string) => {
+            capturedAgent = agentName;
+            if (aiMessage) {
+              updateMessage(aiMessage.id, fullResponse, capturedAgent, true);
             }
           }
         );
+
+        updateMessage(aiMessage.id, fullResponse, capturedAgent);
       } else {
         // Handle non-streaming response
         const response = await ApiService.sendMessage({
@@ -126,7 +149,8 @@ export const useChat = () => {
 
         addMessage({
           role: 'assistant',
-          content: response.reply,
+          content: response.content,
+          agentName: response.agentName,
         });
       }
     } catch (error) {
@@ -135,16 +159,16 @@ export const useChat = () => {
       
       setError(errorMessage);
       
-      // Remove loading message if it exists
-      if (useStreaming && state.messages.length > 0) {
-        const lastMessage = state.messages[state.messages.length - 1];
-        if (lastMessage.role === 'assistant' && lastMessage.isLoading) {
-          updateMessage(lastMessage.id, 'Sorry, I encountered an error while processing your request.');
-        }
+      if (useStreaming && aiMessage) {
+        updateMessage(
+          aiMessage.id,
+          'Sorry, I encountered an error while processing your request.'
+        );
       }
       
       console.error('Send message error:', error);
     } finally {
+      sendInProgress.current = false;
       setLoading(false);
     }
   }, [state.messages, addMessage, updateMessage, setLoading, setError]);
@@ -188,7 +212,7 @@ export const useChat = () => {
     try {
       console.log('🔍 Manual health check...');
       const health = await ApiService.checkHealth();
-      setConnected(health.azure_connection);
+      setConnected(health.databricks_connection);
       
       if (health.status === 'unhealthy') {
         setError('Service is not healthy. Please check the configuration.');
@@ -223,4 +247,4 @@ export const useChat = () => {
   };
 };
 
-export default useChat; 
+export default useChat;

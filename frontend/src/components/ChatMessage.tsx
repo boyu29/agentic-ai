@@ -9,6 +9,7 @@ interface ChatMessageProps {
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
   const isUser = message.role === 'user';
+  const isAssistant = message.role === 'assistant';
   const isSystem = message.role === 'system';
   
   if (isSystem) {
@@ -122,8 +123,15 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
             </div>
           )}
         </div>
-        <div className={`text-xs text-gray-500 mt-1 ${isUser ? 'text-right' : 'text-left'}`}>
-          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        <div className={`flex items-center gap-2 text-xs text-gray-500 mt-1 ${isUser ? 'justify-end' : 'justify-start'}`}>
+          <span>
+            {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          {isAssistant && message.agentName && (
+            <span className="text-xs text-gray-400 px-2 py-0.5 rounded-full bg-gray-100">
+              {message.agentName}
+            </span>
+          )}
         </div>
       </div>
       
@@ -143,4 +151,4 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
   );
 };
 
-export default ChatMessage; 
+export default ChatMessage;

@@ -1,18 +1,18 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Local AI Chat Agent Setup Script for Windows
+REM Databricks Multi-Agent Chat Setup Script for Windows
 REM This script helps set up both frontend and backend components
 
-echo 🚀 Local AI Chat Agent Setup Script
-echo ==================================
+echo 🚀 Databricks Multi-Agent Chat Setup Script
+echo ==========================================
 echo.
 
 REM Check Python
 echo [INFO] Checking prerequisites...
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Python is required but not found. Please install Python 3.8 or higher.
+    echo [ERROR] Python is required but not found. Please install Python 3.10 or higher.
     pause
     exit /b 1
 ) else (
@@ -43,7 +43,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo This script will help you set up the Local AI Chat Agent.
+echo This script will help you set up Databricks Multi-Agent Chat.
 echo It will install dependencies for both frontend and backend.
 echo.
 
@@ -125,7 +125,8 @@ echo [SUCCESS] Setup completed!
 echo.
 echo Next steps:
 echo.
-echo 1. Configure your Azure AI Foundry credentials in backend\.env
+echo 1. Configure or review your Databricks workspace, model serving,
+echo    embedding, and Vector Search settings in backend\.env
 echo.
 echo 2. Start the backend server:
 echo    cd backend
@@ -141,4 +142,4 @@ echo.
 echo [INFO] Happy chatting! 🎉
 echo.
 
-pause 
+pause

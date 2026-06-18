@@ -4,6 +4,7 @@ export interface ChatMessage {
   content: string;
   timestamp: Date;
   isLoading?: boolean;
+  agentName?: string;
 }
 
 export interface ChatRequest {
@@ -13,28 +14,27 @@ export interface ChatRequest {
 }
 
 export interface ChatResponse {
-  reply: string;
-  timestamp: string;
-  model_used: string;
-}
-
-export interface ErrorResponse {
-  error: string;
-  detail?: string;
-  timestamp: string;
+  content: string;
+  agentName?: string;
 }
 
 export interface HealthCheckResponse {
   status: 'healthy' | 'degraded' | 'unhealthy';
-  azure_connection: boolean;
+  databricks_connection: boolean;
   timestamp: string;
   version: string;
 }
 
-export interface ApiError {
-  message: string;
-  status?: number;
-  details?: string;
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status?: number,
+    public details?: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    Object.setPrototypeOf(this, ApiError.prototype);
+  }
 }
 
 export type MessageStatus = 'sending' | 'sent' | 'error';
@@ -44,4 +44,4 @@ export interface ChatState {
   isLoading: boolean;
   error: string | null;
   isConnected: boolean;
-} 
+}

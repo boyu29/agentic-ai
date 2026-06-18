@@ -142,7 +142,7 @@ Service layer for backend communication:
 Comprehensive error handling for:
 - Network connection issues
 - Backend service errors
-- Azure AI service errors
+- Databricks service errors
 - Invalid responses
 
 ## Styling
@@ -253,4 +253,4 @@ npm run eject      # Eject from Create React App (not recommended)
 2. Use functional components with hooks
 3. Write clear, descriptive component props
 4. Add proper error boundaries
-5. Test on multiple screen sizes 
+5. Test on multiple screen sizes
