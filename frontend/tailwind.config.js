@@ -6,19 +6,19 @@ module.exports = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['IBM Plex Sans', 'sans-serif'],
+        mono: ['IBM Plex Mono', 'monospace'],
+      },
       colors: {
-        primary: {
-          50: '#f0f9ff',
-          100: '#e0f2fe',
-          200: '#bae6fd',
-          300: '#7dd3fc',
-          400: '#38bdf8',
-          500: '#0ea5e9',
-          600: '#0284c7',
-          700: '#0369a1',
-          800: '#075985',
-          900: '#0c4a6e',
-        },
+        canvas: '#ffffff',
+        'ui-01': '#f4f4f4',
+        'ui-02': '#e0e0e0',
+        'interactive-01': '#0f62fe',
+        'text-01': '#161616',
+        'text-02': '#525252',
+        'support-error': '#da1e28',
+        'support-success': '#198038',
         gray: {
           50: '#f9fafb',
           100: '#f3f4f6',
@@ -30,13 +30,11 @@ module.exports = {
           700: '#374151',
           800: '#1f2937',
           900: '#111827',
-        }
+        },
       },
       animation: {
-        'pulse-slow': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'bounce-slow': 'bounce 2s infinite',
         'fade-in': 'fadeIn 0.5s ease-in-out',
-        'slide-up': 'slideUp 0.3s ease-out',
+        'slide-up': 'slideUp 0.11s cubic-bezier(0.2, 0, 0.38, 0.9)',
       },
       keyframes: {
         fadeIn: {
@@ -44,18 +42,18 @@ module.exports = {
           '100%': { opacity: '1' },
         },
         slideUp: {
-          '0%': { transform: 'translateY(10px)', opacity: '0' },
+          '0%': { transform: 'translateY(8px)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
-        }
+        },
       },
       typography: {
         sm: {
           css: {
             fontSize: '0.875rem',
             lineHeight: '1.5',
-          }
-        }
-      }
+          },
+        },
+      },
     },
   },
   plugins: [

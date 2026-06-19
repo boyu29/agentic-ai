@@ -29,7 +29,7 @@ test('passes the selected streaming mode when sending messages', () => {
 
   render(<App />);
 
-  const messageInput = screen.getByPlaceholderText('Type your message...');
+  const messageInput = screen.getByPlaceholderText('Ask anything...');
   const form = messageInput.closest('form');
   expect(form).not.toBeNull();
 
@@ -38,7 +38,7 @@ test('passes the selected streaming mode when sending messages', () => {
   expect(sendMessage).toHaveBeenLastCalledWith('stream this', true);
 
   fireEvent.click(
-    screen.getByRole('checkbox', { name: 'Enable streaming responses' })
+    screen.getByRole('checkbox', { name: 'Stream' })
   );
   fireEvent.change(messageInput, { target: { value: 'do not stream this' } });
   fireEvent.submit(form!);
@@ -66,7 +66,7 @@ test('disables and styles clear chat while a request is loading', () => {
   );
 
   expect(clearButton).toBeDisabled();
-  expect(clearButton).toHaveClass('text-gray-300', 'cursor-not-allowed');
+  expect(clearButton).toHaveClass('text-ui-02', 'cursor-not-allowed');
 });
 
 test('guards clear chat if its handler is invoked while loading', () => {
